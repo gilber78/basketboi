@@ -130,16 +130,19 @@ def download_and_sort_data(config):
     games_raw_df = games_raw_df.query("(hometeamId in @id_list) & (awayteamId in @id_list)")
 
     # display the up-to-dateness of the dataset
-    most_recent_date = games_raw_df.iloc[games_raw_df["gameDateTimeEst"].argmax()].str.split(" ").iloc[0][0]
-    most_recent_games = games_raw_df[games_raw_df["gameDateTimeEst"].str.contains(most_recent_date, na=False)]
-    print(f">>>\n>>> Most recent games in the raw dataset: {most_recent_date}")
-    for _, row in most_recent_games.iterrows():
-        print(
-            f">>>     "
-            + f"{row['awayteamCity']} {row['awayteamName']}  {row['awayScore']} - "
-            + f"{row['homeScore']}  {row['hometeamCity']} {row['hometeamName']}"
-        )
-    print(">>>")
+    while True:
+        most_recent_date = games_raw_df.iloc[games_raw_df["gameDateTimeEst"].argmax()].str.split(" ").iloc[0][0]
+        most_recent_games = games_raw_df[games_raw_df["gameDateTimeEst"].str.contains(most_recent_date, na=False)]
+        print(f">>>\n>>> Most recent games in the raw dataset: {most_recent_date}")
+        for _, row in most_recent_games.iterrows():
+            print(
+                f">>>     "
+                + f"{row['awayteamCity']} {row['awayteamName']}  {row['awayScore']} - "
+                + f"{row['homeScore']}  {row['hometeamCity']} {row['hometeamName']}"
+            )
+        print(">>>")
+        if input("Press enter to accept data and/or confirm manual upload of game data. ") == "":
+            break
 
     if skip_download and not full_download:
         return  # just goes back to the logic with download csv
