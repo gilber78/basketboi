@@ -123,14 +123,14 @@ def download_and_sort_data(config):
         print(f"Downloaded {config['GAME_DATA_FILE_NAME']}")
 
     # trim data to only needed columns
-    games_raw_df = pd.read_csv(os.path.join(config["DATA_DOWNLOAD_PATH"], config["GAME_DATA_FILE_NAME"]), low_memory=False)[GAMES_COLUMNS_TO_KEEP]
-    games_raw_df = games_raw_df[(games_raw_df["homeScore"] != 0) & (games_raw_df["awayScore"] != 0) & (games_raw_df["gameType"] != "Preseason")]
-    if not config["INCLUDE_PLAYOFFS"]:
-        games_raw_df = games_raw_df[(games_raw_df["gameType"] != "Play-in Tournament") & (games_raw_df["gameType"] != "Playoffs")]
-    games_raw_df = games_raw_df.query("(hometeamId in @id_list) & (awayteamId in @id_list)")
-
-    # display the up-to-dateness of the dataset
     while True:
+        games_raw_df = pd.read_csv(os.path.join(config["DATA_DOWNLOAD_PATH"], config["GAME_DATA_FILE_NAME"]), low_memory=False)[GAMES_COLUMNS_TO_KEEP]
+        games_raw_df = games_raw_df[(games_raw_df["homeScore"] != 0) & (games_raw_df["awayScore"] != 0) & (games_raw_df["gameType"] != "Preseason")]
+        if not config["INCLUDE_PLAYOFFS"]:
+            games_raw_df = games_raw_df[(games_raw_df["gameType"] != "Play-in Tournament") & (games_raw_df["gameType"] != "Playoffs")]
+        games_raw_df = games_raw_df.query("(hometeamId in @id_list) & (awayteamId in @id_list)")
+
+        # display the up-to-dateness of the dataset
         most_recent_date = games_raw_df.iloc[games_raw_df["gameDateTimeEst"].argmax()].str.split(" ").iloc[0][0]
         most_recent_games = games_raw_df[games_raw_df["gameDateTimeEst"].str.contains(most_recent_date, na=False)]
         print(f">>>\n>>> Most recent games in the raw dataset: {most_recent_date}")
