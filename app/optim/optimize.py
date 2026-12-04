@@ -311,6 +311,16 @@ class BaseOptimizer:
             ],
             ignore_index=True,
         )
+        ref_data = ref_data[
+            (ref_data["HOME_games_played"] != 0)
+            & (ref_data["AWAY_games_played"] != 0)
+            & (ref_data["HOME_wins"] != 0)
+            & (ref_data["AWAY_wins"] != 0)
+            & (ref_data["HOME_home_wins"] != 0)
+            & (ref_data["AWAY_away_wins"] != 0)
+            & (ref_data["HOME_home_losses"] != 0)
+            & (ref_data["AWAY_away_losses"] != 0)
+        ].reset_index()
         test_data = pd.concat(
             [
                 pd.read_csv(os.path.join(os.environ["SEASON_PATH"], dir, f"{dir}_full.csv"))
@@ -332,9 +342,12 @@ class BaseOptimizer:
 
         # evaluate the original model with substituted parameters
         self.MODEL.weight_func = partial(recency_weight_function, z=z, b=b)
-        self.MODEL.calculate_model(ref_data)
         if self.PROB_MODEL is not None:
             self.PROB_MODEL.calculate_model(ref_data)
+            self.MODEL.assign_home_pr_model(self.PROB_MODEL)
+            self.MODEL.calculate_model(ref_data)
+        else:
+            self.MODEL.calculate_model(ref_data)
 
         # looping mechanism, to check how we do live with updated models after each day of the season
         pred = []
@@ -345,13 +358,16 @@ class BaseOptimizer:
             for _, row in test_data[test_data["GAME_gameDate"] == game_date].iterrows():
                 if self.PROB_MODEL is not None:
                     prob = self.PROB_MODEL.value(row, apply_mask=True)[0]
-                    pred.append(self.MODEL.value(row, p=prob, apply_mask=True)[0])
+                    pred.append(self.MODEL._scalar_value(row, p=prob, apply_mask=True)[0])
                 else:
                     pred.append(self.MODEL.value(row, apply_mask=True)[0])
                 ref_data.loc[len(ref_data)] = row
-            self.MODEL.calculate_model(ref_data)
             if self.PROB_MODEL is not None:
                 self.PROB_MODEL.calculate_model(ref_data)
+                self.MODEL.assign_home_pr_model(self.PROB_MODEL)
+                self.MODEL.calculate_model(ref_data)
+            else:
+                self.MODEL.calculate_model(ref_data)
         pred = np.array(pred)
         true = test_data[self.sample_data_column].to_numpy()
 

@@ -109,8 +109,7 @@ class Model:
         self.ref_date = None
         self.coeffs = None
         self.ref_Rsquared = None
-        self.m = None
-        self.b = None
+        self.mask_type = None
         self.weight_func = weight_func
 
     def calculate_model(self, ref_data: pd.DataFrame):
@@ -138,14 +137,31 @@ class Model:
         SS_tot = sum((yvals - np.mean(yvals)) ** 2)[0]
         self.ref_Rsquared = 1 - SS_res / SS_tot
 
-        # calculate weighted linear mask
+        # calculate and select filter mask type (linear or cubic?)
         xvals = self.value(ref_data)
         xvals = xvals[mask]
-        m, b = np.polyfit(xvals, yvals, 1)  # , w=weights)
-        self.m, self.b = m[0], b[0]
+        m, b = np.polyfit(xvals, yvals, 1)
+        k3, k2, k1, k0 = np.polyfit(xvals, yvals, 3)
+        m, b = m[0], b[0]  # remove brackets
+        k3, k2, k1, k0 = k3[0], k2[0], k1[0], k0[0]  # remove brackets
+        liney = m * xvals + b
+        cubey = k3 * xvals**3 + k2 * xvals**2 + k1 * xvals + k0
+        liner2 = 1 - np.sum((yvals.T[0] - liney) ** 2) / np.sum((yvals.T[0] - np.mean(yvals)) ** 2)
+        cuber2 = 1 - np.sum((yvals.T[0] - cubey) ** 2) / np.sum((yvals.T[0] - np.mean(yvals)) ** 2)
+        if liner2 >= cuber2:
+            self.m, self.b = m, b
+            self.mask_type = "linear"
+        else:
+            self.k3, self.k2, self.k1, self.k0 = k3, k2, k1, k0
+            self.mask_type = "cubic"
 
         # calculate model variance/std
-        yhat_vals = xvals * self.m + self.b
+        if self.mask_type == "linear":
+            yhat_vals = xvals * self.m + self.b
+        elif self.mask_type == "cubic":
+            yhat_vals = self.k3 * xvals**3 + self.k2 * xvals**2 + self.k1 * xvals + self.k0
+        else:
+            raise ValueError(f"Cannot recognize model mask type: {self.mask_type}")
         resids = yvals.T[0] - yhat_vals
         mean = sum(weights * resids) / sum(weights)
         self.var = sum(weights * (resids - mean) ** 2) / sum(weights)
@@ -157,7 +173,12 @@ class Model:
         """
         vals = (np.nan_to_num(np.vstack([term.value(input_data).to_numpy() for term in self.terms]).T) @ self.coeffs).T[0]
         if apply_mask:
-            vals = vals * self.m + self.b
+            if self.mask_type == "linear":
+                vals = vals * self.m + self.b
+            elif self.mask_type == "cubic":
+                vals = self.k3 * vals**3 + self.k2 * vals**2 + self.k1 * vals + self.k0
+            else:
+                raise ValueError(f"Cannot recognize model mask type: {self.mask_type}")
         if self.bounds[0] or self.bounds[1]:
             vals = np.clip(vals, a_min=self.bounds[0], a_max=self.bounds[1])
         return vals
@@ -174,6 +195,16 @@ class DependentModel:
         """
         self.win_model = win_model
         self.lose_model = lose_model
+        self.home_win_pr_model = None
+
+    def assign_home_pr_model(self, home_win_pr_model: Model):
+        """
+        Sets the home_win_pr_model parameter based on an initialized version of home win
+        """
+        if home_win_pr_model.coeffs is not None:
+            self.home_win_pr_model = home_win_pr_model
+        else:
+            raise Exception("Cannot assign Win% model that hasn't been fully initialized")
 
     def calculate_model(self, ref_data: pd.DataFrame):
         """
@@ -183,14 +214,22 @@ class DependentModel:
         lose_data = ref_data[ref_data["GAME_homeWin"] == 0].reset_index()
         self.win_model.calculate_model(win_data)
         self.lose_model.calculate_model(lose_data)
-        self.var = (self.win_model.var + self.lose_model.var) / 2  # use average of both variances
-        self.std = np.sqrt(self.var)
+        p_data = self.home_win_pr_model.value(ref_data)
+        scalar_data = self._scalar_value(ref_data, p_data, apply_mask=True)
+        print(scalar_data)
 
-    def value(self, input_data: pd.Series, p=0.5, apply_mask=False):
+    def _scalar_value(self, input_data: pd.Series, p=0.5, apply_mask=False):
         """
         Calculates the vlaue of the model (prediction) for a given data series and probability p
         """
         return p * self.win_model.value(input_data, apply_mask) + (1 - p) * self.lose_model.value(input_data, apply_mask)
+
+    def value(self, input_data: pd.Series, line, p=0.5, apply_mask=False):
+        """
+        Full value output for dependnt model, on a scale of 0-1
+        """
+        print("--- warning, need to output a probability and change DependentModel.value()")
+        return self._scalar_value(input_data, p, apply_mask)
 
 
 # term bank, mostly for use inside this file
