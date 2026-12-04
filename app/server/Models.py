@@ -216,7 +216,7 @@ class DependentModel:
         self.lose_model.calculate_model(lose_data)
         p_data = self.home_win_pr_model.value(ref_data)
         scalar_data = self._scalar_value(ref_data, p_data, apply_mask=True)
-        print(scalar_data)
+        # print(scalar_data)
 
     def _scalar_value(self, input_data: pd.Series, p=0.5, apply_mask=False):
         """
